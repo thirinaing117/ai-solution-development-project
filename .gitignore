@@ -3,6 +3,7 @@ data/*.db
 
 # Outputs from running the notebook or pipeline (executed notebooks, reports, saved models)
 output/
+outputs/
 saved_model/*.pkl
 saved_model/*.joblib
 

@@ -51,11 +51,14 @@ What it does:
    - train on the training data and score on the test set (recall, precision, F1, accuracy,
      confusion matrix).
 3. **Comparison** (`src/evaluate.py`): all models in one table, highest recall first, saved to
-   `outputs/model_comparison.csv`. Fitted Logistic Regression models are saved to `saved_model/`.
+   `outputs/model_comparison.csv`. Fitted Logistic Regression and Decision Tree models
+   are saved to `saved_model/`.
 
 To check only the data step: `python src/pipeline.py`.
 To check only the Logistic Regression (cross-validation, tuning, coefficients):
 `python src/models/logisticregression.py`.
+To check only the Decision Tree (cross-validation, tuning, feature importances, tree rules):
+`python src/models/decisiontree.py`.
 
 All settings (paths, features, target, split sizes, cleaning steps, model settings, tuning
 and thresholds) are in `config.json`. To try another setup, copy it and run

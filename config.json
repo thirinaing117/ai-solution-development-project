@@ -90,6 +90,38 @@
                     "max_iter": [200, 500]
                 }
             }
+        },
+        "decision_tree": {
+            "impute_strategy": "median",
+            "model_path": "saved_model/decision_tree.pkl",
+            "params": {
+                "criterion": "gini",
+                "max_depth": 6,
+                "min_samples_leaf": 50,
+                "class_weight": "balanced"
+            },
+            "threshold": 0.5,
+            "thresholds_to_try": [0.5, 0.45, 0.4, 0.35, 0.3],
+            "tuning": {
+                "enabled": true,
+                "method": "grid",
+                "scoring": "average_precision",
+                "n_iter": 20,
+                "cv_splits": 5,
+                "results_csv": "outputs/dt_tuning_results.csv",
+                "baseline_params": {
+                    "criterion": "gini",
+                    "max_depth": null,
+                    "min_samples_leaf": 1,
+                    "class_weight": "balanced"
+                },
+                "search_space": {
+                    "criterion": ["gini", "entropy"],
+                    "max_depth": [3, 4, 5, 6, 8, 10, null],
+                    "min_samples_leaf": [1, 10, 20, 50, 100],
+                    "class_weight": [null, "balanced"]
+                }
+            }
         }
     }
 }
