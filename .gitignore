@@ -3,8 +3,8 @@ data/*.db
 
 # Outputs from running the notebook or pipeline (executed notebooks, reports, saved models)
 output/
-models/*.pkl
-models/*.joblib
+saved_model/*.pkl
+saved_model/*.joblib
 
 # Python
 __pycache__/

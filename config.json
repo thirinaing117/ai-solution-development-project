@@ -20,5 +20,29 @@
     "target": "maintenance_required",
     "split": {
         "test_size": 0.2
+    },
+    "logistic_regression": {
+        "impute_strategy": "median",
+        "model_path": "saved_model/logistic_regression.pkl",
+        "params": {
+            "C": 1.0,
+            "solver": "lbfgs",
+            "max_iter": 500,
+            "class_weight": "balanced",
+            "random_state": 42
+        },
+        "tuning": {
+            "enabled": true,
+            "method": "grid",
+            "cv_folds": 5,
+            "scoring": "f1",
+            "n_iter": 10,
+            "param_grid": {
+                "C": [0.01, 0.1, 1.0, 10.0],
+                "solver": ["lbfgs", "liblinear", "newton-cholesky"],
+                "class_weight": [null, "balanced"],
+                "max_iter": [200, 500]
+            }
+        }
     }
 }
