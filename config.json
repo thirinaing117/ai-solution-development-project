@@ -1,0 +1,24 @@
+{
+    "data": {
+        "csv_path": "data/proj_machine_readings.csv",
+        "db_path": "data/machine_readings.db",
+        "table": "machine_readings",
+        "timestamp_column": "timestamp"
+    },
+    "cleaning": {
+        "abs_vibration": true,
+        "add_temperature_missing": true
+    },
+    "features": [
+        "temperature",
+        "vibration",
+        "humidity",
+        "pressure",
+        "energy_consumption",
+        "temperature_missing"
+    ],
+    "target": "maintenance_required",
+    "split": {
+        "test_size": 0.2
+    }
+}
