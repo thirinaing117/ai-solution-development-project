@@ -29,3 +29,13 @@ docker run --rm -v "$(pwd)/output:/app/output" machine-eda \
 ```
 
 Add `--to html` instead of `--to notebook` for a readable HTML report.
+
+## Running the Task 2 pipeline
+
+```sh
+bash run.sh          # or: python src/pipeline.py
+```
+
+On the first run it creates `data/machine_readings.db` (SQLite) from the CSV, then loads the
+data from it, cleans vibration, adds `temperature_missing` and splits by time
+(earliest 80 % train, latest 20 % test).
