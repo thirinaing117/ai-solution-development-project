@@ -1,0 +1,2 @@
+# Shell scripts must keep Linux line endings, even on Windows, or "bash run.sh" fails in Docker.
+*.sh text eol=lf

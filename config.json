@@ -19,29 +19,76 @@
     ],
     "target": "maintenance_required",
     "split": {
-        "test_size": 0.2
+        "test_size": 0.2,
+        "validation_size": 0.2
     },
-    "logistic_regression": {
-        "impute_strategy": "median",
-        "model_path": "saved_model/logistic_regression.pkl",
-        "params": {
-            "C": 1.0,
-            "solver": "lbfgs",
-            "max_iter": 500,
-            "class_weight": "balanced",
-            "random_state": 42
+    "random_state": 42,
+    "outputs": {
+        "comparison_csv": "outputs/model_comparison.csv"
+    },
+    "models": {
+        "random_forest": {
+            "params": {
+                "n_estimators": 100,
+                "min_samples_leaf": 50,
+                "max_features": "sqrt",
+                "max_depth": 8,
+                "class_weight": "balanced"
+            },
+            "threshold": 0.4,
+            "thresholds_to_try": [0.5, 0.45, 0.4, 0.35, 0.3],
+            "tuning": {
+                "enabled": true,
+                "method": "random",
+                "scoring": "average_precision",
+                "n_iter": 20,
+                "cv_splits": 4,
+                "results_csv": "outputs/rf_tuning_results.csv",
+                "baseline_params": {
+                    "n_estimators": 200,
+                    "max_depth": null,
+                    "min_samples_leaf": 20,
+                    "class_weight": "balanced"
+                },
+                "search_space": {
+                    "n_estimators": [100, 200, 400],
+                    "max_depth": [null, 8, 12, 20],
+                    "min_samples_leaf": [1, 5, 10, 20, 50],
+                    "max_features": ["sqrt", "log2", 0.5],
+                    "class_weight": ["balanced", "balanced_subsample"]
+                }
+            }
         },
-        "tuning": {
-            "enabled": true,
-            "method": "grid",
-            "cv_folds": 5,
-            "scoring": "f1",
-            "n_iter": 10,
-            "param_grid": {
-                "C": [0.01, 0.1, 1.0, 10.0],
-                "solver": ["lbfgs", "liblinear", "newton-cholesky"],
-                "class_weight": [null, "balanced"],
-                "max_iter": [200, 500]
+        "logistic_regression": {
+            "impute_strategy": "median",
+            "model_path": "saved_model/logistic_regression.pkl",
+            "params": {
+                "C": 0.01,
+                "class_weight": "balanced",
+                "max_iter": 200,
+                "solver": "lbfgs"
+            },
+            "threshold": 0.5,
+            "thresholds_to_try": [0.5, 0.45, 0.4, 0.35, 0.3],
+            "tuning": {
+                "enabled": true,
+                "method": "grid",
+                "scoring": "f1",
+                "n_iter": 10,
+                "cv_splits": 5,
+                "results_csv": "outputs/lr_tuning_results.csv",
+                "baseline_params": {
+                    "C": 1.0,
+                    "solver": "lbfgs",
+                    "max_iter": 500,
+                    "class_weight": "balanced"
+                },
+                "search_space": {
+                    "C": [0.01, 0.1, 1.0, 10.0],
+                    "solver": ["lbfgs", "liblinear", "newton-cholesky"],
+                    "class_weight": [null, "balanced"],
+                    "max_iter": [200, 500]
+                }
             }
         }
     }

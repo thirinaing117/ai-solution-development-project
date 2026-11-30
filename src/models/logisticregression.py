@@ -1,330 +1,168 @@
-"""Logistic Regression model class for the predictive maintenance ML pipeline.
+"""Logistic Regression model: fill missing values, scale the sensors, then fit a logistic regression.
 
-Wraps median imputation, feature scaling, and LogisticRegression inside a single
-scikit-learn Pipeline so all fitted statistics are learned from X_train only.
+Why it is a comparison model (from the EDA):
+- Simple and explainable: one weight per sensor (see get_feature_coefficients()).
+- It is linear, so it fits a smooth line. The EDA found maintenance jumps at cut-off points,
+  which trees handle better. LR shows how much that matters.
+- Unlike trees, it needs the sensors scaled to the same range (StandardScaler).
 
-Usage (standalone preliminary check):
+Notes: All settings come from config.json -> "models" -> "logistic_regression".
+Tuning is done by train.py (python src/train.py --tune), the same way as every other model.
+
+Standalone check (cross-validation scores, tuning, coefficients, saves the model):
     python src/models/logisticregression.py
-    python src/models/logisticregression.py --config config.json
-
-From train.py:
-    from models.logisticregression import LogisticRegressionModel
-    model = LogisticRegressionModel()
-    model.train(split.X_train, split.y_train)
-    model.save()
 """
 
-from __future__ import annotations
-
 import argparse
-import json
 import pickle
 import sys
 from pathlib import Path
-from typing import Any
 
-import numpy as np
 import pandas as pd
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
-from sklearn.model_selection import (
-    GridSearchCV,
-    RandomizedSearchCV,
-    StratifiedKFold,
-    cross_validate,
-)
+from sklearn.model_selection import TimeSeriesSplit, cross_validate
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-DEFAULT_CONFIG_PATH = ROOT / "config.json"
 
 
 class LogisticRegressionModel:
-    """Configurable Logistic Regression classifier with built-in preprocessing.
+    """Imputer -> StandardScaler -> LogisticRegression, flagged with a custom threshold."""
 
-    Attributes:
-        config_path: Path to the JSON configuration file.
-        model_cfg: Parsed 'logistic_regression' section from config.json.
-        impute_strategy: Strategy passed to SimpleImputer (e.g. 'median').
-        model_path: Default path for saving/loading the fitted pipeline.
-        params: Default LogisticRegression hyperparameters.
-        tuning_cfg: Settings for GridSearchCV / RandomizedSearchCV.
-        model: Fitted sklearn Pipeline once train() or load() has run.
-        best_params_: Optimal parameters found during tuning, if enabled.
-    """
+    name = "Logistic Regression"
+    CONFIG_KEY = "logistic_regression"
 
-    def __init__(self, config_path: str | Path = DEFAULT_CONFIG_PATH) -> None:
-        """Load and validate the logistic_regression settings from config.json.
+    def __init__(self, config):
+        section = config["models"][self.CONFIG_KEY]
+        self.params = section["params"]
+        self.threshold = section.get("threshold", 0.5)
+        self.random_state = config["random_state"]
+        self.impute_strategy = section.get("impute_strategy", "median")
+        self.model_path = ROOT / section["model_path"]
+        self.cv_splits = section.get("tuning", {}).get("cv_splits", 5)
+        self.pipeline = None
 
-        Args:
-            config_path: Path to the JSON config file.
-
-        Raises:
-            FileNotFoundError: If config_path does not exist.
-            ValueError: If the JSON is invalid or 'logistic_regression' is missing.
-            KeyError: If a required setting inside 'logistic_regression' is missing.
-        """
-        self.config_path = Path(config_path)
-        full_config = self._load_config(self.config_path)
-        if "logistic_regression" not in full_config:
-            raise ValueError(
-                f"Config file {self.config_path} is missing the 'logistic_regression' section"
-            )
-
-        self.model_cfg: dict[str, Any] = full_config["logistic_regression"]
-        try:
-            self.impute_strategy: str = self.model_cfg.get("impute_strategy", "median")
-            self.model_path: Path = ROOT / self.model_cfg["model_path"]
-            self.params: dict[str, Any] = dict(self.model_cfg["params"])
-            self.tuning_cfg: dict[str, Any] = dict(self.model_cfg.get("tuning", {}))
-        except KeyError as err:
-            raise KeyError(f"Missing setting in 'logistic_regression' config: {err}") from err
-
-        self.model: Pipeline | None = None
-        self.best_params_: dict[str, Any] | None = None
-
-    @staticmethod
-    def _load_config(config_path: Path) -> dict[str, Any]:
-        """Read and parse the JSON configuration file."""
-        try:
-            with open(config_path, encoding="utf-8") as file:
-                return json.load(file)
-        except FileNotFoundError as err:
-            raise FileNotFoundError(f"Config file not found: {config_path}") from err
-        except json.JSONDecodeError as err:
-            raise ValueError(f"Config file {config_path} is not valid JSON: {err}") from err
-
-    def build_pipeline(self, **param_overrides: Any) -> Pipeline:
-        """Create an unfitted sklearn Pipeline: impute -> scale -> LogisticRegression.
-
-        Args:
-            **param_overrides: Optional hyperparameters overriding config defaults.
-
-        Returns:
-            An unfitted scikit-learn Pipeline.
-        """
-        lr_params = {**self.params, **param_overrides}
+    def build(self):
+        """Return the unfitted sklearn Pipeline (also used by tuning in train.py)."""
         return Pipeline(
-            steps=[
-                ("imputer", SimpleImputer(strategy=self.impute_strategy)),
-                ("scaler", StandardScaler()),
-                ("classifier", LogisticRegression(**lr_params)),
+            [
+                ("impute", SimpleImputer(strategy=self.impute_strategy)),
+                ("scale", StandardScaler()),
+                ("model", LogisticRegression(**self.params, random_state=self.random_state)),
             ]
         )
 
-    def train(self, X_train: pd.DataFrame, y_train: pd.Series) -> Pipeline:
-        """Fit the model on training data, running hyperparameter tuning if enabled.
+    def fit(self, X, y):
+        """Train on the training data and return the model itself."""
+        self._validate_xy(X, y)
+        self.pipeline = self.build().fit(X, y)
+        return self
 
-        Args:
-            X_train: Training feature matrix (may contain NaNs in temperature).
-            y_train: Training target labels.
+    def predict_proba(self, X):
+        """Return the chance of each class per row: [chance of 0, chance of 1]."""
+        self._require_fitted()
+        return self.pipeline.predict_proba(X)
 
-        Returns:
-            The fitted sklearn Pipeline.
+    def predict(self, X, threshold=None):
+        """Predict 0 or 1 per row: 1 when the chance of maintenance >= threshold."""
+        cut = self.threshold if threshold is None else threshold
+        return (self.predict_proba(X)[:, 1] >= cut).astype(int)
 
-        Raises:
-            ValueError: If X_train or y_train is empty or lengths do not match.
-        """
-        self._validate_xy(X_train, y_train)
-
-        if self.tuning_cfg.get("enabled", False):
-            return self.tune(X_train, y_train)
-
-        pipeline = self.build_pipeline()
-        pipeline.fit(X_train, y_train)
-        self.model = pipeline
-        return self.model
-
-    def tune(self, X_train: pd.DataFrame, y_train: pd.Series) -> Pipeline:
-        """Tune hyperparameters using GridSearchCV or RandomizedSearchCV.
-
-        Args:
-            X_train: Training feature matrix.
-            y_train: Training target labels.
+    def cross_validate_train(self, X, y):
+        """Compare training vs. validation scores on the training data, to check for
+        overfitting (train much higher than validation) or underfitting (both low).
 
         Returns:
-            The best fitted Pipeline found by cross-validation.
-
-        Raises:
-            ValueError: If tuning method is unsupported or param_grid is empty.
+            Mean train and validation ("cv") scores for accuracy, balanced_accuracy,
+            precision, recall and f1.
         """
-        self._validate_xy(X_train, y_train)
-        raw_grid = self.tuning_cfg.get("param_grid", {})
-        if not raw_grid:
-            raise ValueError("'logistic_regression.tuning.param_grid' cannot be empty")
-
-        # Prefix parameter names with 'classifier__' so sklearn routes them to LogisticRegression
-        prefixed_grid = {f"classifier__{k}": v for k, v in raw_grid.items()}
-        cv_folds = int(self.tuning_cfg.get("cv_folds", 5))
-        scoring = self.tuning_cfg.get("scoring", "f1")
-        method = self.tuning_cfg.get("method", "grid").lower()
-        seed = self.params.get("random_state", 42)
-
-        cv = StratifiedKFold(n_splits=cv_folds, shuffle=True, random_state=seed)
-        base_pipeline = self.build_pipeline()
-
-        if method == "grid":
-            search = GridSearchCV(
-                estimator=base_pipeline,
-                param_grid=prefixed_grid,
-                cv=cv,
-                scoring=scoring,
-                n_jobs=-1,
-            )
-        elif method == "random":
-            search = RandomizedSearchCV(
-                estimator=base_pipeline,
-                param_distributions=prefixed_grid,
-                n_iter=int(self.tuning_cfg.get("n_iter", 10)),
-                cv=cv,
-                scoring=scoring,
-                random_state=seed,
-                n_jobs=-1,
-            )
-        else:
-            raise ValueError(f"Unsupported tuning method '{method}'. Use 'grid' or 'random'.")
-
-        search.fit(X_train, y_train)
-        self.model = search.best_estimator_
-        self.best_params_ = {
-            k.replace("classifier__", ""): v for k, v in search.best_params_.items()
-        }
-        return self.model
-
-    def cross_validate_train(self, X_train: pd.DataFrame, y_train: pd.Series) -> dict[str, float]:
-        """Compare training vs. cross-validation scores to assess bias and variance.
-
-        Args:
-            X_train: Training feature matrix.
-            y_train: Training target labels.
-
-        Returns:
-            Dictionary of mean train and CV scores for accuracy, balanced_accuracy,
-            precision, recall, and f1.
-        """
-        self._validate_xy(X_train, y_train)
-        cv_folds = int(self.tuning_cfg.get("cv_folds", 5))
-        seed = self.params.get("random_state", 42)
-        cv = StratifiedKFold(n_splits=cv_folds, shuffle=True, random_state=seed)
-
-        estimator = self.model if self.model is not None else self.build_pipeline()
+        self._validate_xy(X, y)
+        cv = TimeSeriesSplit(n_splits=self.cv_splits)
         metrics = ("accuracy", "balanced_accuracy", "precision", "recall", "f1")
+        estimator = self.pipeline if self.pipeline is not None else self.build()
         results = cross_validate(
-            estimator,
-            X_train,
-            y_train,
-            cv=cv,
-            scoring=metrics,
-            return_train_score=True,
-            n_jobs=-1,
+            estimator, X, y, cv=cv, scoring=metrics, return_train_score=True, n_jobs=-1
         )
-
-        summary: dict[str, float] = {}
+        summary = {}
         for metric in metrics:
-            summary[f"train_{metric}"] = float(np.mean(results[f"train_{metric}"]))
-            summary[f"cv_{metric}"] = float(np.mean(results[f"test_{metric}"]))
+            summary[f"train_{metric}"] = float(results[f"train_{metric}"].mean())
+            summary[f"cv_{metric}"] = float(results[f"test_{metric}"].mean())
         return summary
 
-    def predict(self, X: pd.DataFrame) -> np.ndarray:
-        """Predict binary maintenance labels (0 or 1).
+    def get_feature_coefficients(self, feature_names):
+        """Return each sensor's weight, biggest effect first.
 
-        Raises:
-            RuntimeError: If called before train() or load().
+        Because the sensors are scaled, the weights can be compared directly. A positive
+        weight raises the chance of maintenance, a negative one lowers it.
         """
         self._require_fitted()
-        return self.model.predict(X)
-
-    def predict_proba(self, X: pd.DataFrame) -> np.ndarray:
-        """Predict class probabilities for maintenance_required.
-
-        Raises:
-            RuntimeError: If called before train() or load().
-        """
-        self._require_fitted()
-        return self.model.predict_proba(X)
-
-    def get_feature_coefficients(self, feature_names: list[str]) -> pd.Series:
-        """Return standardized logistic regression coefficients sorted by magnitude."""
-        self._require_fitted()
-        coefs = self.model.named_steps["classifier"].coef_[0]
+        coefs = self.pipeline.named_steps["model"].coef_[0]
         return pd.Series(coefs, index=feature_names).sort_values(key=abs, ascending=False)
 
-    def save(self, path: str | Path | None = None) -> Path:
-        """Serialize the fitted pipeline to disk using pickle.
-
-        Args:
-            path: Destination file path. Defaults to model_path from config.json.
-
-        Returns:
-            Path where the model was saved.
-        """
+    def save(self, path=None):
+        """Save the fitted pipeline to a file (model_path from config.json by default)."""
         self._require_fitted()
         save_path = Path(path) if path is not None else self.model_path
         save_path.parent.mkdir(parents=True, exist_ok=True)
         with open(save_path, "wb") as file:
-            pickle.dump(self.model, file)
+            pickle.dump(self.pipeline, file)
         return save_path
 
-    def load(self, path: str | Path | None = None) -> Pipeline:
-        """Load a previously saved pipeline from disk.
-
-        Raises:
-            FileNotFoundError: If the model file does not exist.
-        """
+    def load(self, path=None):
+        """Load a previously saved pipeline (model_path from config.json by default)."""
         load_path = Path(path) if path is not None else self.model_path
         try:
             with open(load_path, "rb") as file:
-                self.model = pickle.load(file)
+                self.pipeline = pickle.load(file)
         except FileNotFoundError as err:
             raise FileNotFoundError(f"Saved model not found: {load_path}") from err
-        return self.model
+        return self
 
-    def _require_fitted(self) -> None:
-        """Ensure the model has been trained or loaded before inference."""
-        if self.model is None:
-            raise RuntimeError("Model is not fitted yet. Call train() or load() first.")
+    def _require_fitted(self):
+        """Stop with a clear message if the model is used before fit() or load()."""
+        if self.pipeline is None:
+            raise RuntimeError("Model is not fitted yet. Call fit() or load() first.")
 
     @staticmethod
-    def _validate_xy(X: pd.DataFrame, y: pd.Series) -> None:
-        """Verify X and y are non-empty and aligned in length."""
+    def _validate_xy(X, y):
+        """Check that X and y are not empty and have the same number of rows."""
         if len(X) == 0 or len(y) == 0:
             raise ValueError("Training features and target cannot be empty")
         if len(X) != len(y):
             raise ValueError(f"Mismatched lengths: X has {len(X)} rows, y has {len(y)} rows")
 
 
-def main() -> None:
-    """Run a standalone training and cross-validation sanity check on X_train only."""
-    # Allow importing DataPipeline from src/ when running this script directly
+def main():
+    """Standalone check on the training data only: CV scores, tuning, coefficients, save."""
     src_dir = str(ROOT / "src")
     if src_dir not in sys.path:
         sys.path.insert(0, src_dir)
+    from pipeline import DEFAULT_CONFIG_PATH, DataPipeline
+    from train import tune, with_params
 
-    from pipeline import DataPipeline
-
-    parser = argparse.ArgumentParser(description="Train and cross-validate Logistic Regression.")
+    parser = argparse.ArgumentParser(description="Check, tune and save the Logistic Regression.")
     parser.add_argument("--config", default=DEFAULT_CONFIG_PATH, help="Path to config.json")
     args = parser.parse_args()
 
     data_pipeline = DataPipeline(args.config)
     split = data_pipeline.run()
+    config = data_pipeline.config
 
-    lr_model = LogisticRegressionModel(args.config)
-
-    print("--- 1. Baseline Logistic Regression (5-fold CV on X_train) ---")
-    baseline_scores = lr_model.cross_validate_train(split.X_train, split.y_train)
-    for key, val in baseline_scores.items():
+    print("--- 1. Baseline Logistic Regression (time-ordered CV on X_train) ---")
+    lr_model = LogisticRegressionModel(config)
+    for key, val in lr_model.cross_validate_train(split.X_train, split.y_train).items():
         print(f"  {key:<24}: {val:.4f}")
 
-    print("\n--- 2. Training / Tuning Logistic Regression ---")
-    lr_model.train(split.X_train, split.y_train)
-    if lr_model.best_params_:
-        print(f"  Best params: {lr_model.best_params_}")
+    print("\n--- 2. Tuning Logistic Regression ---")
+    best_params = tune(LogisticRegressionModel, config, split)
+    if best_params:
+        lr_model = LogisticRegressionModel(with_params(config, LogisticRegressionModel, best_params))
+    lr_model.fit(split.X_train, split.y_train)
 
-    tuned_scores = lr_model.cross_validate_train(split.X_train, split.y_train)
-    print("\n--- 3. Tuned Model (5-fold CV on X_train) ---")
-    for key, val in tuned_scores.items():
+    print("--- 3. Tuned Model (time-ordered CV on X_train) ---")
+    for key, val in lr_model.cross_validate_train(split.X_train, split.y_train).items():
         print(f"  {key:<24}: {val:.4f}")
 
     print("\n--- 4. Standardized Feature Coefficients ---")
