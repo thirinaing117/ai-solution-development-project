@@ -1,6 +1,6 @@
 # AI Solution Development Project
 
-## Running the EDA notebook in Docker
+## Running in Docker (EDA notebook)
 
 Build the image (from this folder):
 
@@ -33,12 +33,46 @@ Add `--to html` instead of `--to notebook` for a readable HTML report.
 ## Running the Task 2 pipeline
 
 ```sh
-bash run.sh          # or: python src/pipeline.py
+bash run.sh            # train, evaluate and compare the models (or: python src/train.py)
+bash run.sh --tune     # tune each model's settings first, then train and compare
 ```
 
-On the first run it creates `data/machine_readings.db` (SQLite) from the CSV, then loads the
-data from it, cleans vibration, adds `temperature_missing` and splits by time
-(earliest 80 % train, latest 20 % test).
+What it does:
 
-All settings (paths, features, target, test size, cleaning steps) are in `config.json`.
-To try another setup, copy it and run `python src/pipeline.py --config my_config.json`.
+1. **Data** (`src/pipeline.py`): on the first run it creates `data/machine_readings.db` (SQLite)
+   from the CSV, then loads the data from it, cleans vibration, adds `temperature_missing` and
+   splits by time (earliest 80 % train, latest 20 % test).
+2. **Models** (`src/train.py`): for each model in `src/models/` (Random Forest, Logistic
+   Regression, Decision Tree; models not written yet are skipped):
+   - with `--tune`: search for better settings with time-ordered cross-validation on the
+     training data, and save every setting tried to `outputs/<model>_tuning_results.csv`;
+   - threshold check: compare recall and false alarms for several decision thresholds, on the
+     newest part of the training data;
+   - train on the training data and score on the test set (recall, precision, F1, accuracy,
+     confusion matrix).
+3. **Comparison** (`src/evaluate.py`): all models in one table, highest recall first, saved to
+   `outputs/model_comparison.csv`. Fitted Logistic Regression and Decision Tree models
+   are saved to `saved_model/`.
+
+To check only the data step: `python src/pipeline.py`.
+To check only the Logistic Regression (cross-validation, tuning, coefficients):
+`python src/models/logisticregression.py`.
+To check only the Decision Tree (cross-validation, tuning, feature importances, tree rules):
+`python src/models/decisiontree.py`.
+
+All settings (paths, features, target, split sizes, cleaning steps, model settings, tuning
+and thresholds) are in `config.json`. To try another setup, copy it and run
+`python src/train.py --config my_config.json`.
+
+See `docs/code_explained.md` for a walkthrough of the model code.
+
+### In Docker
+
+The same image runs the pipeline (build it as above):
+
+```sh
+docker run --rm -v "$(pwd)/outputs:/app/outputs" machine-eda bash run.sh
+docker run --rm -v "$(pwd)/outputs:/app/outputs" machine-eda bash run.sh --tune
+```
+
+The `-v` option copies the result CSVs to `outputs/` on your machine.

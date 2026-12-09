@@ -1,8 +1,11 @@
 .git
 .gitignore
 .ipynb_checkpoints
-__pycache__
-*.pyc
+**/__pycache__
+**/*.pyc
+data/*.db
+outputs
+saved_model
 .venv
 venv
 output
