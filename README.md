@@ -76,3 +76,19 @@ docker run --rm -v "$(pwd)/outputs:/app/outputs" machine-eda bash run.sh --tune
 ```
 
 The `-v` option copies the result CSVs to `outputs/` on your machine.
+
+## Contributors
+
+| File | Written by |
+| --- | --- |
+| `src/pipeline.py` | Naing |
+| `src/models/decisiontree.py` | Naing |
+| `Dockerfile` | Naing |
+| `src/train.py` | Chloe |
+| `src/evaluate.py` | Chloe |
+| `src/models/logisticregression.py` | Chloe |
+| `src/models/randomforest.py` | Dennis |
+| `eda.ipynb` | Dennis |
+
+`README.md`, `config.json` and `requirements.txt` are shared: the team
+updates them together as each feature is added to the project.
