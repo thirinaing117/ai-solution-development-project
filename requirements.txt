@@ -1,9 +1,17 @@
-# Libraries for the EDA notebook (eda.ipynb), pinned to the versions it was tested with.
-# Pipeline (Task 2) dependencies are to be added below.
+# Libraries for the EDA notebook (eda.ipynb) and the Task 2 pipeline (src/),
+# pinned to the versions they were tested with.
+
+# Used by both the notebook and the pipeline
 pandas==3.0.5
 numpy==2.5.3
+
+# Used by the pipeline only (models, tuning, scores)
+scikit-learn==1.9.1
+
+# Used by the notebook only (charts and the Jupyter kernel)
 matplotlib==3.11.2
 seaborn==0.13.2
-scipy==1.18.1
 ipykernel==7.4.0
-scikit-learn==1.9.1
+
+# Installed with scikit-learn anyway; pinned so its version stays fixed
+scipy==1.18.1
