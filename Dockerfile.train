@@ -1,0 +1,28 @@
+# Container for the Task 2 pipeline: train, evaluate and compare the models (src/train.py).
+# Same Python version as the EDA image (Dockerfile), so results match.
+FROM python:3.13-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+WORKDIR /app
+
+# Install the pinned libraries first so this layer is cached when only code or config change.
+COPY requirements.txt .
+RUN pip install -r requirements.txt
+
+# Run as a non-root user.
+RUN useradd --create-home --uid 1000 analyst
+COPY --chown=analyst:analyst config.json run.sh ./
+COPY --chown=analyst:analyst data/ ./data/
+COPY --chown=analyst:analyst src/ ./src/
+# Folders the pipeline writes to: result CSVs (outputs) and fitted models (saved_model).
+RUN mkdir -p outputs saved_model \
+    && chown analyst:analyst outputs saved_model
+USER analyst
+
+# "docker run <image>" trains, evaluates and compares the models.
+# Extra arguments are passed on to train.py, e.g. "docker run <image> --tune".
+ENTRYPOINT ["bash", "run.sh"]

@@ -12,4 +12,5 @@ output
 *.pdf
 simplified_eda.ipynb
 Dockerfile
+Dockerfile.train
 .dockerignore

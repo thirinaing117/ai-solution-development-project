@@ -68,14 +68,21 @@ See `docs/code_explained.md` for a walkthrough of the model code.
 
 ### In Docker
 
-The same image runs the pipeline (build it as above):
+`Dockerfile.train` builds an image just for training and evaluation (no Jupyter).
+Running it trains, evaluates and compares the models; any extra arguments are passed
+on to `train.py`:
 
 ```sh
-docker run --rm -v "$(pwd)/outputs:/app/outputs" machine-eda bash run.sh
-docker run --rm -v "$(pwd)/outputs:/app/outputs" machine-eda bash run.sh --tune
+docker build -f Dockerfile.train -t machine-train .
+docker run --rm -v "$(pwd)/outputs:/app/outputs" -v "$(pwd)/saved_model:/app/saved_model" machine-train
+docker run --rm -v "$(pwd)/outputs:/app/outputs" -v "$(pwd)/saved_model:/app/saved_model" machine-train --tune
 ```
 
-The `-v` option copies the result CSVs to `outputs/` on your machine.
+The `-v` options copy the result CSVs to `outputs/` and the fitted models to `saved_model/`
+on your machine (PowerShell: use `${PWD}`). To use another config, mount it and pass it on:
+`docker run --rm -v "$(pwd)/my_config.json:/app/my_config.json" machine-train --config my_config.json`.
+
+The EDA image can also run the pipeline: `docker run --rm machine-eda bash run.sh`.
 
 ## Contributors
 
@@ -84,6 +91,7 @@ The `-v` option copies the result CSVs to `outputs/` on your machine.
 | `src/pipeline.py` | Naing |
 | `src/models/decisiontree.py` | Naing |
 | `Dockerfile` | Naing |
+| `Dockerfile.train` | Naing |
 | `src/train.py` | Chloe |
 | `src/evaluate.py` | Chloe |
 | `src/models/logisticregression.py` | Chloe |
