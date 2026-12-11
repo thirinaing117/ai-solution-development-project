@@ -252,7 +252,7 @@ docker run --rm -v "$(pwd)/my_config.json:/app/my_config.json" machine-train --c
 | `src/evaluate.py` | Dennis |
 | `src/models/logisticregression.py` | Chloe |
 | `src/models/randomforest.py` | Dennis |
-| `eda.ipynb` | Dennis |
+| `eda.ipynb` | Dennis & Chloe |
 | `ai_alerts.ipynb` | Dennis |
 
 `README.md`, `config.json` and `requirements.txt` are shared, and the whole team updates them as the
