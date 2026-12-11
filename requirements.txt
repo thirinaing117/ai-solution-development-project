@@ -13,5 +13,8 @@ matplotlib==3.11.2
 seaborn==0.13.2
 ipykernel==7.4.0
 
+# Used by the AI alerts notebook only (talks to the local Ollama server)
+ollama==0.6.5
+
 # Installed with scikit-learn anyway; pinned so its version stays fixed
 scipy==1.18.1

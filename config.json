@@ -26,6 +26,15 @@
     "outputs": {
         "comparison_csv": "outputs/model_comparison.csv"
     },
+    "ai_assistant": {
+        "model": "llama3.1:8b",
+        "temperature": 0,
+        "examples_per_case": 1
+    },
+    "threshold_selection": {
+        "recall_target": 0.55,
+        "thresholds_to_try": [0.6, 0.55, 0.5, 0.45, 0.42, 0.4, 0.38, 0.36, 0.34, 0.32, 0.3]
+    },
     "models": {
         "random_forest": {
             "params": {
@@ -35,8 +44,6 @@
                 "max_depth": 8,
                 "class_weight": "balanced"
             },
-            "threshold": 0.4,
-            "thresholds_to_try": [0.5, 0.45, 0.4, 0.35, 0.3],
             "tuning": {
                 "enabled": true,
                 "method": "random",
@@ -62,18 +69,20 @@
         "logistic_regression": {
             "impute_strategy": "median",
             "model_path": "saved_model/logistic_regression.pkl",
+            "cutoff_features": {
+                "temperature": 90,
+                "vibration": 80
+            },
             "params": {
                 "C": 0.01,
                 "class_weight": "balanced",
                 "max_iter": 200,
                 "solver": "lbfgs"
             },
-            "threshold": 0.5,
-            "thresholds_to_try": [0.5, 0.45, 0.4, 0.35, 0.3],
             "tuning": {
                 "enabled": true,
                 "method": "grid",
-                "scoring": "f1",
+                "scoring": "average_precision",
                 "n_iter": 10,
                 "cv_splits": 5,
                 "results_csv": "outputs/lr_tuning_results.csv",
@@ -84,10 +93,8 @@
                     "class_weight": "balanced"
                 },
                 "search_space": {
-                    "C": [0.01, 0.1, 1.0, 10.0],
-                    "solver": ["lbfgs", "liblinear", "newton-cholesky"],
-                    "class_weight": [null, "balanced"],
-                    "max_iter": [200, 500]
+                    "C": [0.001, 0.01, 0.1, 1.0, 10.0],
+                    "class_weight": [null, "balanced"]
                 }
             }
         },
@@ -95,13 +102,11 @@
             "impute_strategy": "median",
             "model_path": "saved_model/decision_tree.pkl",
             "params": {
-                "criterion": "gini",
-                "max_depth": 6,
-                "min_samples_leaf": 50,
+                "criterion": "entropy",
+                "max_depth": null,
+                "min_samples_leaf": 100,
                 "class_weight": "balanced"
             },
-            "threshold": 0.5,
-            "thresholds_to_try": [0.5, 0.45, 0.4, 0.35, 0.3],
             "tuning": {
                 "enabled": true,
                 "method": "grid",
@@ -118,7 +123,7 @@
                 "search_space": {
                     "criterion": ["gini", "entropy"],
                     "max_depth": [3, 4, 5, 6, 8, 10, null],
-                    "min_samples_leaf": [1, 10, 20, 50, 100],
+                    "min_samples_leaf": [1, 10, 20, 50, 100, 200, 500],
                     "class_weight": [null, "balanced"]
                 }
             }

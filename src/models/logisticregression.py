@@ -5,6 +5,9 @@ Why it is a comparison model (from the EDA):
 - It is linear, so it fits a smooth line. The EDA found maintenance jumps at cut-off points,
   which trees handle better. LR shows how much that matters.
 - Unlike trees, it needs the sensors scaled to the same range (StandardScaler).
+- Because it is linear, it gets two extra yes/no columns, temperature > 90 and vibration > 80
+  ("cutoff_features" in config.json). Without them it cannot model the sudden jump at those
+  values and raises far more false alarms for the same recall.
 
 Notes: All settings come from config.json -> "models" -> "logistic_regression".
 Tuning is done by train.py (python src/train.py --tune), the same way as every other model.
@@ -23,9 +26,22 @@ from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import TimeSeriesSplit, cross_validate
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import StandardScaler
+from sklearn.preprocessing import FunctionTransformer, StandardScaler
 
 ROOT = Path(__file__).resolve().parent.parent.parent
+
+
+def add_cutoff_columns(X, cutoffs):
+    """Add a 0/1 column per sensor cut-off, e.g. temperature_above_90 (EDA section 7).
+
+    A linear model cannot learn a sudden jump at 90 °C on its own, so we hand it the jump
+    as a yes/no column. A missing temperature counts as "not above" (it is filled with the
+    median, 75 °C, in the next step anyway).
+    """
+    X = X.copy()
+    for sensor, limit in cutoffs.items():
+        X[f"{sensor}_above_{limit:g}"] = (X[sensor] > limit).astype(int)
+    return X
 
 
 class LogisticRegressionModel:
@@ -42,17 +58,22 @@ class LogisticRegressionModel:
         self.impute_strategy = section.get("impute_strategy", "median")
         self.model_path = ROOT / section["model_path"]
         self.cv_splits = section.get("tuning", {}).get("cv_splits", 5)
+        self.cutoffs = section.get("cutoff_features", {})
         self.pipeline = None
 
     def build(self):
         """Return the unfitted sklearn Pipeline (also used by tuning in train.py)."""
-        return Pipeline(
-            [
-                ("impute", SimpleImputer(strategy=self.impute_strategy)),
-                ("scale", StandardScaler()),
-                ("model", LogisticRegression(**self.params, random_state=self.random_state)),
-            ]
-        )
+        steps = []
+        if self.cutoffs:
+            steps.append(
+                ("cutoffs", FunctionTransformer(add_cutoff_columns, kw_args={"cutoffs": self.cutoffs}))
+            )
+        steps += [
+            ("impute", SimpleImputer(strategy=self.impute_strategy)),
+            ("scale", StandardScaler()),
+            ("model", LogisticRegression(**self.params, random_state=self.random_state)),
+        ]
+        return Pipeline(steps)
 
     def fit(self, X, y):
         """Train on the training data and return the model itself."""
@@ -91,15 +112,18 @@ class LogisticRegressionModel:
             summary[f"cv_{metric}"] = float(results[f"test_{metric}"].mean())
         return summary
 
-    def get_feature_coefficients(self, feature_names):
-        """Return each sensor's weight, biggest effect first.
+    def get_feature_coefficients(self, feature_names=None):
+        """Return each column's weight, biggest effect first.
 
-        Because the sensors are scaled, the weights can be compared directly. A positive
-        weight raises the chance of maintenance, a negative one lowers it.
+        Because the columns are scaled, the weights can be compared directly. A positive
+        weight raises the chance of maintenance, a negative one lowers it. The cut-off
+        columns (e.g. temperature_above_90) are included, so feature_names is only needed
+        for a model saved before they were added.
         """
         self._require_fitted()
         coefs = self.pipeline.named_steps["model"].coef_[0]
-        return pd.Series(coefs, index=feature_names).sort_values(key=abs, ascending=False)
+        names = getattr(self.pipeline.named_steps["impute"], "feature_names_in_", feature_names)
+        return pd.Series(coefs, index=names).sort_values(key=abs, ascending=False)
 
     def save(self, path=None):
         """Save the fitted pipeline to a file (model_path from config.json by default)."""

@@ -17,7 +17,7 @@ RUN pip install -r requirements.txt \
 
 # Run as a non-root user.
 RUN useradd --create-home --uid 1000 analyst
-COPY --chown=analyst:analyst eda.ipynb config.json run.sh ./
+COPY --chown=analyst:analyst eda.ipynb ai_alerts.ipynb README.md config.json run.sh ./
 COPY --chown=analyst:analyst data/ ./data/
 COPY --chown=analyst:analyst src/ ./src/
 # Folders the pipeline writes to: result CSVs (outputs) and fitted models (saved_model).
