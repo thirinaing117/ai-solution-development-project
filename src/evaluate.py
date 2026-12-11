@@ -54,12 +54,15 @@ class Evaluator:
         print(f"  caught maintenance       (TP): {result['tp']:,}")
 
     def compare(self, results):
-        """Put every model's result in one table, highest recall first.
+        """Put every model's result in one table, fewest false alarms first.
 
+        train.py sets every model to about the same recall, so the false alarms each one
+        needs to get there is what tells them apart. Ties are broken by higher recall.
         Extra keys in a result (like "threshold") become extra columns.
         """
         table = pd.DataFrame(results).drop(columns=["tn", "tp"])  # one row per model
-        return table.sort_values("recall", ascending=False).reset_index(drop=True)
+        table = table.sort_values(["false_alarms", "recall"], ascending=[True, False])  # best first
+        return table.reset_index(drop=True)  # renumber the rows 0, 1, 2
 
     def save(self, table, path):
         """Save a table as a CSV, creating the folder if needed."""

@@ -86,8 +86,8 @@ Here's what happens:
    `outputs/<model>_tuning_results.csv`. It then picks a decision threshold on the newest slice of
    the training data, so the test set stays untouched (more on this below). Finally it trains on
    all the training data and scores the model on the test set.
-3. `evaluate.py` puts all the models in one table, saved to `outputs/model_comparison.csv`.
-   The fitted Logistic Regression and Decision Tree are saved to `saved_model/`.
+3. `evaluate.py` puts all the models in one table, fewest false alarms first, saved to
+   `outputs/model_comparison.csv`. All three fitted models are saved to `saved_model/`.
 
 Each model is an sklearn `Pipeline`, so the imputer (and the scaler for Logistic Regression) only
 learns from the training data.
@@ -140,9 +140,9 @@ Test-set results (about 20,000 readings) from `bash run.sh` with the settings in
 
 | Model | Recall | Precision | F1 | Accuracy | False alarms | Missed | Threshold |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| Logistic Regression | 0.540 | 0.470 | 0.502 | 0.787 | 2,421 | 1,833 | 0.367 |
 | Random Forest | 0.551 | 0.442 | 0.490 | 0.772 | 2,769 | 1,789 | 0.384 |
 | Decision Tree | 0.546 | 0.370 | 0.441 | 0.724 | 3,706 | 1,808 | 0.474 |
-| Logistic Regression | 0.540 | 0.470 | 0.502 | 0.787 | 2,421 | 1,833 | 0.367 |
 
 All three catch about 55 % of maintenance cases, so the real difference is the false alarms.
 Logistic Regression needs the fewest (2,421) and Random Forest is close behind. The single Decision
